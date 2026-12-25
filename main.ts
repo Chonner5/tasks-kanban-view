@@ -1,10 +1,42 @@
-﻿import { Plugin, TFile } from "obsidian";
+﻿import { App, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
 
 interface TaskItem {
 	file: TFile;
 	line: number;
 	status: string;
 	text: string;
+}
+
+type SortMode = "time-desc" | "time-asc" | "alpha-asc" | "alpha-desc";
+type AlignMode = "left" | "center" | "right";
+
+interface TasksKanbanSettings {
+	todoName: string;
+	doneName: string;
+	todoColor: string;
+	doneColor: string;
+	todoAlign: AlignMode;
+	doneAlign: AlignMode;
+	todoSort: SortMode;
+	doneSort: SortMode;
+}
+
+const DEFAULT_SETTINGS: TasksKanbanSettings = {
+	todoName: "未完成-Todo",
+	doneName: "已完成-Done",
+	todoColor: "",
+	doneColor: "",
+	todoAlign: "left",
+	doneAlign: "left",
+	todoSort: "alpha-asc",
+	doneSort: "alpha-asc",
+};
+
+interface ColumnConfig {
+	name: string;
+	color: string;
+	align: AlignMode;
+	sort: SortMode;
 }
 
 const TASK_RE = /^\s*[-*+]\s+\[(.)\]\s+(.*)$/;
@@ -14,13 +46,38 @@ const LONG_PRESS_MS = 250;
 // Movement tolerance (px) before a long-press is cancelled in favour of scrolling.
 const MOVE_TOLERANCE = 10;
 
+const SORT_ALIASES: Record<string, SortMode> = {
+	"time-desc": "time-desc",
+	"time-asc": "time-asc",
+	"alpha-asc": "alpha-asc",
+	"alpha-desc": "alpha-desc",
+	"近到远": "time-desc",
+	"远到近": "time-asc",
+	"a-z": "alpha-asc",
+	"z-a": "alpha-desc",
+	az: "alpha-asc",
+	za: "alpha-desc",
+	newest: "time-desc",
+	oldest: "time-asc",
+};
+
+const ALIGN_VALUES: Record<string, AlignMode> = {
+	left: "left",
+	center: "center",
+	right: "right",
+};
+
 export default class TasksKanbanPlugin extends Plugin {
+	settings: TasksKanbanSettings = DEFAULT_SETTINGS;
 	private dragTask: TaskItem | null = null;
 
 	async onload(): Promise<void> {
+		await this.loadSettings();
+
 		this.registerMarkdownCodeBlockProcessor("kanban", (source, el) => {
 			el.addClass("tasks-kanban-view");
-			void this.renderKanban(el);
+			el.dataset.kanbanSource = source;
+			void this.renderKanban(el, source);
 		});
 
 		this.addCommand({
@@ -32,6 +89,16 @@ export default class TasksKanbanPlugin extends Plugin {
 				editor.setCursor({ line: cursor.line + 1, ch: 0 });
 			},
 		});
+
+		this.addSettingTab(new TasksKanbanSettingTab(this.app, this));
+	}
+
+	async loadSettings(): Promise<void> {
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
 	}
 
 	/** Collect every task (completed and uncompleted) from all markdown files. */
@@ -73,7 +140,81 @@ export default class TasksKanbanPlugin extends Plugin {
 		void this.setTaskStatus(task, next).then(() => this.renderKanban(root));
 	}
 
-	async renderKanban(el: HTMLElement): Promise<void> {
+	/** Parse simple "key: value" lines from the ```kanban code block. */
+	private parseBlockConfig(source: string): Partial<TasksKanbanSettings> {
+		const cfg: Partial<TasksKanbanSettings> = {};
+
+		for (const raw of source.split("\n")) {
+			const line = raw.trim();
+			if (!line) continue;
+			const m = /^([\w\u4e00-\u9fa5-]+)\s*[:：=]\s*(.+)$/.exec(line);
+			if (!m) continue;
+			const key = m[1].toLowerCase().replace(/[\s_-]/g, "");
+			const value = m[2].trim();
+			if (!value) continue;
+
+			switch (key) {
+				case "todo":
+				case "todoname":
+					cfg.todoName = value;
+					break;
+				case "done":
+				case "donename":
+					cfg.doneName = value;
+					break;
+				case "todocolor":
+				case "todocolour":
+					cfg.todoColor = value;
+					break;
+				case "donecolor":
+				case "donecolour":
+					cfg.doneColor = value;
+					break;
+				case "todoalign": {
+					const a = ALIGN_VALUES[value.toLowerCase()];
+					if (a) cfg.todoAlign = a;
+					break;
+				}
+				case "donealign": {
+					const a = ALIGN_VALUES[value.toLowerCase()];
+					if (a) cfg.doneAlign = a;
+					break;
+				}
+				case "align": {
+					const a = ALIGN_VALUES[value.toLowerCase()];
+					if (a) {
+						cfg.todoAlign = a;
+						cfg.doneAlign = a;
+					}
+					break;
+				}
+				case "todosort": {
+					const s = SORT_ALIASES[value.toLowerCase()];
+					if (s) cfg.todoSort = s;
+					break;
+				}
+				case "donesort": {
+					const s = SORT_ALIASES[value.toLowerCase()];
+					if (s) cfg.doneSort = s;
+					break;
+				}
+				case "sort": {
+					const s = SORT_ALIASES[value.toLowerCase()];
+					if (s) {
+						cfg.todoSort = s;
+						cfg.doneSort = s;
+					}
+					break;
+				}
+			}
+		}
+		return cfg;
+	}
+
+	async renderKanban(el: HTMLElement, source?: string): Promise<void> {
+		const blockSource = source ?? el.dataset.kanbanSource ?? "";
+		const cfg: TasksKanbanSettings = { ...this.settings, ...this.parseBlockConfig(blockSource) };
+
 		const tasks = await this.collectTasks();
 		const done = tasks.filter((t) => t.status === "x" || t.status === "X");
 		const todo = tasks.filter((t) => t.status !== "x" && t.status !== "X");
@@ -82,14 +223,24 @@ export default class TasksKanbanPlugin extends Plugin {
 		el.addClass("tasks-kanban-view");
 		const board = el.createDiv({ cls: "tasks-kanban-board" });
 
-		this.renderColumn(board, el, "未完成", todo, false);
-		this.renderColumn(board, el, "已完成", done, true);
+		this.renderColumn(board, el, {
+			name: cfg.todoName,
+			color: cfg.todoColor,
+			align: cfg.todoAlign,
+			sort: cfg.todoSort,
+		}, todo, false);
+		this.renderColumn(board, el, {
+			name: cfg.doneName,
+			color: cfg.doneColor,
+			align: cfg.doneAlign,
+			sort: cfg.doneSort,
+		}, done, true);
 	}
 
 	private renderColumn(
 		board: HTMLElement,
 		root: HTMLElement,
-		title: string,
+		config: ColumnConfig,
 		tasks: TaskItem[],
 		isDoneColumn: boolean
 	): void {
@@ -97,12 +248,15 @@ export default class TasksKanbanPlugin extends Plugin {
 		colEl.dataset.column = isDoneColumn ? "done" : "todo";
 
 		const header = colEl.createDiv({ cls: "tasks-kanban-column-header" });
-		header.createSpan({ text: title });
+		header.style.justifyContent =
+			config.align === "center" ? "center" : config.align === "right" ? "flex-end" : "flex-start";
+		const titleEl = header.createSpan({ text: config.name });
+		if (config.color) titleEl.style.color = config.color;
 		header.createSpan({ cls: "tasks-kanban-count", text: String(tasks.length) });
 
 		const body = colEl.createDiv({ cls: "tasks-kanban-column-body" });
 
-		// Group tasks by file basename, then sort groups by basename.
+		// Group tasks by file basename.
 		const groups = new Map<string, TaskItem[]>();
 		for (const task of tasks) {
 			const key = task.file.basename;
@@ -110,13 +264,33 @@ export default class TasksKanbanPlugin extends Plugin {
 			list.push(task);
 			groups.set(key, list);
 		}
-		const names = [...groups.keys()].sort((a, b) =>
-			a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
-		);
+
+		// Order groups by the configured sort mode.
+		const names = [...groups.keys()].sort((a, b) => {
+			const groupA = groups.get(a) ?? [];
+			const groupB = groups.get(b) ?? [];
+			switch (config.sort) {
+				case "time-desc":
+					return (
+						this.fileMtime(groupB) - this.fileMtime(groupA) ||
+						a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+					);
+				case "time-asc":
+					return (
+						this.fileMtime(groupA) - this.fileMtime(groupB) ||
+						a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+					);
+				case "alpha-desc":
+					return b.localeCompare(a, undefined, { numeric: true, sensitivity: "base" });
+				case "alpha-asc":
+				default:
+					return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+			}
+		});
 
 		for (const name of names) {
 			const groupTasks = groups.get(name) ?? [];
-			groupTasks.sort((a, b) => a.line - b.line);
+			groupTasks.sort((x, y) => x.line - y.line);
 
 			const groupHeader = body.createDiv({ cls: "tasks-kanban-group-header" });
 			groupHeader.setText(name);
@@ -131,6 +305,10 @@ export default class TasksKanbanPlugin extends Plugin {
 		}
 
 		this.attachDropTarget(body, colEl, root, isDoneColumn);
+	}
+
+	private fileMtime(group: TaskItem[]): number {
+		return group[0]?.file.stat?.mtime ?? 0;
 	}
 
 	private renderCard(
@@ -315,5 +493,93 @@ export default class TasksKanbanPlugin extends Plugin {
 		root.querySelectorAll(".tasks-kanban-column").forEach((col) => {
 			col.classList.remove("is-drop-target");
 		});
+	}
+}
+
+class TasksKanbanSettingTab extends PluginSettingTab {
+	private readonly plugin: TasksKanbanPlugin;
+
+	constructor(app: App, plugin: TasksKanbanPlugin) {
+		super(app, plugin);
+		this.plugin = plugin;
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+
+		containerEl.createEl("h2", { text: "Tasks Kanban View" });
+		containerEl.createEl("p", {
+			text: "看板代码块示例：```kanban\nsort: time-desc\ndone: 完成\n```",
+			cls: "setting-item-description",
+		});
+
+		this.addColumnSection(containerEl, "未完成-Todo", "todo");
+		this.addColumnSection(containerEl, "已完成-Done", "done");
+	}
+
+	private addColumnSection(containerEl: HTMLElement, label: string, key: "todo" | "done"): void {
+		const s = this.plugin.settings;
+
+		containerEl.createEl("h3", { text: `${label} 列` });
+
+		new Setting(containerEl)
+			.setName("列名称")
+			.setDesc("自定义该列的标题文字")
+			.addText((text) =>
+				text
+					.setValue(key === "todo" ? s.todoName : s.doneName)
+					.onChange(async (value) => {
+						if (key === "todo") s.todoName = value;
+						else s.doneName = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("列颜色")
+			.setDesc("标题文字颜色，留空使用主题色")
+			.addColorPicker((picker) =>
+				picker
+					.setValue(key === "todo" ? s.todoColor : s.doneColor)
+					.onChange(async (value) => {
+						if (key === "todo") s.todoColor = value;
+						else s.doneColor = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("对齐方式")
+			.addDropdown((dd) =>
+				dd
+					.addOption("left", "左对齐")
+					.addOption("center", "居中对齐")
+					.addOption("right", "右对齐")
+					.setValue(key === "todo" ? s.todoAlign : s.doneAlign)
+					.onChange(async (value) => {
+						const align = value as AlignMode;
+						if (key === "todo") s.todoAlign = align;
+						else s.doneAlign = align;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("卡片排序")
+			.addDropdown((dd) =>
+				dd
+					.addOption("time-desc", "时间：近到远")
+					.addOption("time-asc", "时间：远到近")
+					.addOption("alpha-asc", "字母：a-z")
+					.addOption("alpha-desc", "字母：z-a")
+					.setValue(key === "todo" ? s.todoSort : s.doneSort)
+					.onChange(async (value) => {
+						const sort = value as SortMode;
+						if (key === "todo") s.todoSort = sort;
+						else s.doneSort = sort;
+						await this.plugin.saveSettings();
+					})
+			);
 	}
 }
