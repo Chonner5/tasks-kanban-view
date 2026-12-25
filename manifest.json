@@ -3,7 +3,7 @@
   "name": "Tasks Kanban View",
   "version": "0.1.0",
   "minAppVersion": "1.5.0",
-  "description": "Display Obsidian tasks as a Kanban board grouped by task status.",
+  "description": "Display all vault tasks (done and open) as a two-column Kanban board via a ```kanban code block.",
   "author": "",
   "authorUrl": "",
   "isDesktopOnly": false

@@ -1,13 +1,22 @@
 # Tasks Kanban View
 
-An Obsidian plugin that displays tasks (`- [ ] ...`) from your vault as a Kanban board.
+An Obsidian plugin that displays **all** tasks from your vault as a two-column Kanban board.
+
+## Usage
+
+Insert a `kanban` code block anywhere in a note:
+
+````markdown
+```kanban
+```
+````
 
 ## Features
 
-- Groups Markdown tasks into Todo / In Progress / Done / Cancelled columns.
-- Toggle a task's checkbox directly from the board.
+- Collects every Markdown task (`- [ ] ...`) across the vault — both completed and open.
+- Shows them in two columns: **未完成** (open) and **已完成** (done).
+- Toggle a task's checkbox directly from the board to mark it done/undone.
 - Click a task to jump to its source line.
-- Setting to include/exclude done tasks and excluded folders.
 
 ## Development
 

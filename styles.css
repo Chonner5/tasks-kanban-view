@@ -1,20 +1,16 @@
-.tasks-kanban-view {
-	height: 100%;
-	overflow: auto;
-	padding: 12px;
+﻿.tasks-kanban-view {
+	padding: 8px 0;
 }
 
 .tasks-kanban-board {
 	display: flex;
 	gap: 16px;
 	align-items: flex-start;
-	min-height: 100%;
 }
 
 .tasks-kanban-column {
-	flex: 1 1 220px;
-	min-width: 220px;
-	max-width: 320px;
+	flex: 1 1 0;
+	min-width: 0;
 	background: var(--background-secondary);
 	border-radius: 8px;
 	padding: 8px;
@@ -50,7 +46,6 @@
 	border: 1px solid var(--background-modifier-border);
 	border-radius: 6px;
 	padding: 8px;
-	cursor: default;
 }
 
 .tasks-kanban-card span {
