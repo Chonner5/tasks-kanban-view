@@ -9,7 +9,14 @@ interface TaskItem {
 
 const TASK_RE = /^\s*[-*+]\s+\[(.)\]\s+(.*)$/;
 
+// Long-press duration (ms) before a touch drag starts.
+const LONG_PRESS_MS = 250;
+// Movement tolerance (px) before a long-press is cancelled in favour of scrolling.
+const MOVE_TOLERANCE = 10;
+
 export default class TasksKanbanPlugin extends Plugin {
+	private dragTask: TaskItem | null = null;
+
 	async onload(): Promise<void> {
 		this.registerMarkdownCodeBlockProcessor("kanban", (source, el) => {
 			el.addClass("tasks-kanban-view");
@@ -48,6 +55,14 @@ export default class TasksKanbanPlugin extends Plugin {
 		await this.app.vault.modify(task.file, lines.join("\n"));
 	}
 
+	/** Move a task to the done/open column, writing back to the source file. */
+	private moveTask(task: TaskItem, isDoneColumn: boolean, root: HTMLElement): void {
+		const isCurrentlyDone = task.status === "x" || task.status === "X";
+		if (isDoneColumn === isCurrentlyDone) return;
+		const next = isDoneColumn ? "x" : " ";
+		void this.setTaskStatus(task, next).then(() => this.renderKanban(root));
+	}
+
 	async renderKanban(el: HTMLElement): Promise<void> {
 		const tasks = await this.collectTasks();
 		const done = tasks.filter((t) => t.status === "x" || t.status === "X");
@@ -69,6 +84,7 @@ export default class TasksKanbanPlugin extends Plugin {
 		isDoneColumn: boolean
 	): void {
 		const colEl = board.createDiv({ cls: "tasks-kanban-column" });
+		colEl.dataset.column = isDoneColumn ? "done" : "todo";
 
 		const header = colEl.createDiv({ cls: "tasks-kanban-column-header" });
 		header.createSpan({ text: title });
@@ -96,28 +112,30 @@ export default class TasksKanbanPlugin extends Plugin {
 			groupHeader.setText(name);
 
 			for (const task of groupTasks) {
-				this.renderCard(body, root, task, isDoneColumn);
+				this.renderCard(body, root, task, isDoneColumn, colEl);
 			}
 		}
 
 		if (tasks.length === 0) {
 			body.createDiv({ cls: "tasks-kanban-empty", text: "无任务" });
 		}
+
+		this.attachDropTarget(body, colEl, root, isDoneColumn);
 	}
 
 	private renderCard(
 		body: HTMLElement,
 		root: HTMLElement,
 		task: TaskItem,
-		isDoneColumn: boolean
+		isDoneColumn: boolean,
+		colEl: HTMLElement
 	): void {
 		const card = body.createDiv({ cls: "tasks-kanban-card" });
 
 		const checkbox = card.createEl("input", { type: "checkbox" });
 		checkbox.checked = isDoneColumn;
 		checkbox.addEventListener("change", () => {
-			const next = checkbox.checked ? "x" : " ";
-			void this.setTaskStatus(task, next).then(() => this.renderKanban(root));
+			this.moveTask(task, checkbox.checked, root);
 		});
 
 		const textEl = card.createSpan({ text: task.text });
@@ -129,5 +147,166 @@ export default class TasksKanbanPlugin extends Plugin {
 
 		const meta = card.createDiv({ cls: "tasks-kanban-meta" });
 		meta.setText(`#${task.line + 1}`);
+
+		this.attachDragSource(card, root, task, colEl);
+	}
+
+	private attachDragSource(
+		card: HTMLElement,
+		root: HTMLElement,
+		task: TaskItem,
+		colEl: HTMLElement
+	): void {
+		// --- Desktop: native HTML5 drag and drop ---
+		card.draggable = true;
+		card.addEventListener("dragstart", (e) => {
+			this.dragTask = task;
+			card.addClass("is-dragging");
+			if (e.dataTransfer) {
+				e.dataTransfer.effectAllowed = "move";
+				e.dataTransfer.setData("text/plain", task.text);
+			}
+		});
+		card.addEventListener("dragend", () => {
+			this.dragTask = null;
+			card.removeClass("is-dragging");
+			this.clearDropTargets(root);
+		});
+
+		// --- Touch: long-press then drag ---
+		this.attachTouchDrag(card, root, task);
+	}
+
+	private attachDropTarget(
+		body: HTMLElement,
+		colEl: HTMLElement,
+		root: HTMLElement,
+		isDoneColumn: boolean
+	): void {
+		body.addEventListener("dragover", (e) => {
+			if (!this.dragTask) return;
+			e.preventDefault();
+			if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+			colEl.addClass("is-drop-target");
+		});
+		body.addEventListener("dragleave", () => colEl.removeClass("is-drop-target"));
+		body.addEventListener("drop", (e) => {
+			e.preventDefault();
+			colEl.removeClass("is-drop-target");
+			if (!this.dragTask) return;
+			this.moveTask(this.dragTask, isDoneColumn, root);
+			this.dragTask = null;
+		});
+	}
+
+	private attachTouchDrag(card: HTMLElement, root: HTMLElement, task: TaskItem): void {
+		let longPressTimer: number | null = null;
+		let dragging = false;
+		let ghost: HTMLElement | null = null;
+		let startX = 0;
+		let startY = 0;
+
+		const cancelTimer = () => {
+			if (longPressTimer !== null) {
+				window.clearTimeout(longPressTimer);
+				longPressTimer = null;
+			}
+		};
+
+		card.addEventListener("touchstart", (e) => {
+			if (e.touches.length !== 1) return;
+			const touch = e.touches[0];
+			startX = touch.clientX;
+			startY = touch.clientY;
+			dragging = false;
+
+			cancelTimer();
+			longPressTimer = window.setTimeout(() => {
+				longPressTimer = null;
+				dragging = true;
+				card.addClass("is-dragging");
+				ghost = this.createGhost(card, touch.clientX, touch.clientY);
+				document.body.append(ghost);
+			}, LONG_PRESS_MS);
+		}, { passive: true });
+
+		card.addEventListener("touchmove", (e) => {
+			const touch = e.touches[0];
+			if (!touch) return;
+
+			if (!dragging) {
+				if (
+					Math.abs(touch.clientX - startX) > MOVE_TOLERANCE ||
+					Math.abs(touch.clientY - startY) > MOVE_TOLERANCE
+				) {
+					cancelTimer();
+				}
+				return;
+			}
+
+			e.preventDefault();
+			if (ghost) {
+				ghost.style.left = `${touch.clientX}px`;
+				ghost.style.top = `${touch.clientY}px`;
+			}
+			this.highlightColumn(root, this.findDropColumn(touch.clientX, touch.clientY));
+		}, { passive: false });
+
+		card.addEventListener("touchend", (e) => {
+			cancelTimer();
+			if (!dragging) return;
+			dragging = false;
+
+			if (ghost) {
+				ghost.remove();
+				ghost = null;
+			}
+			card.removeClass("is-dragging");
+
+			const touch = e.changedTouches[0];
+			const target = touch ? this.findDropColumn(touch.clientX, touch.clientY) : null;
+			this.highlightColumn(root, null);
+			if (target) {
+				this.moveTask(task, target.dataset.column === "done", root);
+			}
+		});
+
+		card.addEventListener("touchcancel", () => {
+			cancelTimer();
+			dragging = false;
+			if (ghost) {
+				ghost.remove();
+				ghost = null;
+			}
+			card.removeClass("is-dragging");
+			this.highlightColumn(root, null);
+		});
+	}
+
+	private createGhost(card: HTMLElement, x: number, y: number): HTMLElement {
+		const ghost = document.createElement("div");
+		ghost.addClass("tasks-kanban-ghost");
+		ghost.setText(card.querySelector("span")?.textContent ?? "");
+		ghost.style.left = `${x}px`;
+		ghost.style.top = `${y}px`;
+		return ghost;
+	}
+
+	private findDropColumn(x: number, y: number): HTMLElement | null {
+		const element = document.elementFromPoint(x, y);
+		if (!element) return null;
+		return element.closest(".tasks-kanban-column") as HTMLElement | null;
+	}
+
+	private highlightColumn(root: HTMLElement, target: HTMLElement | null): void {
+		root.querySelectorAll(".tasks-kanban-column").forEach((col) => {
+			col.classList.toggle("is-drop-target", col === target);
+		});
+	}
+
+	private clearDropTargets(root: HTMLElement): void {
+		root.querySelectorAll(".tasks-kanban-column").forEach((col) => {
+			col.classList.remove("is-drop-target");
+		});
 	}
 }
