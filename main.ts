@@ -75,31 +75,59 @@ export default class TasksKanbanPlugin extends Plugin {
 		header.createSpan({ cls: "tasks-kanban-count", text: String(tasks.length) });
 
 		const body = colEl.createDiv({ cls: "tasks-kanban-column-body" });
-		tasks.sort((a, b) => a.file.path.localeCompare(b.file.path));
 
+		// Group tasks by file basename, then sort groups by basename.
+		const groups = new Map<string, TaskItem[]>();
 		for (const task of tasks) {
-			const card = body.createDiv({ cls: "tasks-kanban-card" });
+			const key = task.file.basename;
+			const list = groups.get(key) ?? [];
+			list.push(task);
+			groups.set(key, list);
+		}
+		const names = [...groups.keys()].sort((a, b) =>
+			a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+		);
 
-			const checkbox = card.createEl("input", { type: "checkbox" });
-			checkbox.checked = isDoneColumn;
-			checkbox.addEventListener("change", () => {
-				const next = checkbox.checked ? "x" : " ";
-				void this.setTaskStatus(task, next).then(() => this.renderKanban(root));
-			});
+		for (const name of names) {
+			const groupTasks = groups.get(name) ?? [];
+			groupTasks.sort((a, b) => a.line - b.line);
 
-			const textEl = card.createSpan({ text: task.text });
-			textEl.addEventListener("click", () => {
-				void this.app.workspace.getLeaf(true).openFile(task.file, {
-					eState: { line: task.line },
-				});
-			});
+			const groupHeader = body.createDiv({ cls: "tasks-kanban-group-header" });
+			groupHeader.setText(name);
 
-			const meta = card.createDiv({ cls: "tasks-kanban-meta" });
-			meta.setText(`${task.file.basename}:${task.line + 1}`);
+			for (const task of groupTasks) {
+				this.renderCard(body, root, task, isDoneColumn);
+			}
 		}
 
 		if (tasks.length === 0) {
 			body.createDiv({ cls: "tasks-kanban-empty", text: "无任务" });
 		}
+	}
+
+	private renderCard(
+		body: HTMLElement,
+		root: HTMLElement,
+		task: TaskItem,
+		isDoneColumn: boolean
+	): void {
+		const card = body.createDiv({ cls: "tasks-kanban-card" });
+
+		const checkbox = card.createEl("input", { type: "checkbox" });
+		checkbox.checked = isDoneColumn;
+		checkbox.addEventListener("change", () => {
+			const next = checkbox.checked ? "x" : " ";
+			void this.setTaskStatus(task, next).then(() => this.renderKanban(root));
+		});
+
+		const textEl = card.createSpan({ text: task.text });
+		textEl.addEventListener("click", () => {
+			void this.app.workspace.getLeaf(true).openFile(task.file, {
+				eState: { line: task.line },
+			});
+		});
+
+		const meta = card.createDiv({ cls: "tasks-kanban-meta" });
+		meta.setText(`#${task.line + 1}`);
 	}
 }
