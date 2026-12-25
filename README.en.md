@@ -4,6 +4,10 @@ An Obsidian plugin that collects **all** Markdown tasks in your vault (completed
 
 [中文](./README.md)
 
+## Screenshot
+
+![alt text](image.png)
+
 ## Features
 
 - **Collects every task**: scans all Markdown files for `- [ ]` and `- [x]` tasks.

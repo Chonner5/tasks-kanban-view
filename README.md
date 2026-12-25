@@ -4,6 +4,9 @@
 
 [English](./README.en.md)
 
+## 效果展示
+![alt text](image.png)
+
 ## 功能特性
 
 - **抓取全部任务**：扫描库中所有 Markdown 文件，收集 `- [ ]` 与 `- [x]` 任务。
