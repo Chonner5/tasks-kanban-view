@@ -1,83 +1,84 @@
-# Tasks Kanban View（任务看板）
+# Tasks Kanban View
 
-一个 Obsidian 插件：抓取整个库中的所有 Markdown 任务（含已完成与未完成），并以两列看板展示，按文件名分组。
+An Obsidian plugin that collects **all** Markdown tasks in your vault (completed and open) and displays them as a two-column Kanban board, grouped by file name.
 
-[English](./README.en.md)
+[中文](./README-zh.md)
 
-## 效果展示
+## Screenshot
+
 ![alt text](image.png)
 
-## 功能特性
+## Features
 
-- **抓取全部任务**：扫描库中所有 Markdown 文件，收集 `- [ ]` 与 `- [x]` 任务。
-- **两列看板**：「未完成」与「已完成」两列，列内按文件名分组显示小标题。
-- **拖拽卡片**：在列间拖动卡片即可切换完成状态，并自动回写源文件（桌面鼠标拖拽，移动端长按后拖动）。
-- **勾选切换**：直接点击卡片复选框标记完成或取消。
-- **点击跳转**：点击任务文本跳转到源文件对应行。
-- **自定义设置**：列名称、列颜色、每列排序方式。
-- **代码块内配置**：在代码块中写入简单键值对，覆盖该看板的设置。
-- **中英文界面**：设置界面支持中英文切换，默认中文。
+- **Collects every task**: scans all Markdown files for `- [ ]` and `- [x]` tasks.
+- **Two-column board**: "Open" and "Done" columns, with tasks grouped under a file-name heading.
+- **Drag cards**: drag a card between columns to toggle its status and write back to the source file (mouse drag on desktop, long-press drag on mobile).
+- **Checkbox toggle**: tick or untick a card's checkbox to mark it done/undone.
+- **Click to jump**: click a task to jump to its source line.
+- **Customizable**: column names, colors, and per-column sorting.
+- **Inline block config**: set simple `key: value` lines inside the code block to override settings per board.
+- **Bilingual settings**: the settings UI supports Chinese/English, default Chinese.
 
-## 使用方法
+## Usage
 
-在任意笔记中插入 `kanban` 代码块：
+Insert a `kanban` code block anywhere in a note:
 
 ````markdown
 ```kanban
 ```
 ````
 
-或者打开命令面板（Ctrl/Cmd + P）执行「添加看板视图 (Add kanban view)」，在光标处插入代码块。
+Or run the "添加看板视图 (Add kanban view)" command (Ctrl/Cmd + P) to insert the block at the cursor.
 
-### 代码块内配置
+### Inline block configuration
 
-在代码块中写入 `键: 值` 行，可覆盖该看板的全局设置：
+Write `key: value` lines inside the block to override the global settings for that board:
 
 ````markdown
 ```kanban
-todo: 待办
-done: 完成
+todo: Todo
+done: Done
 todoColor: #e11d48
 sort: time-desc
 ```
 ````
 
-| 键 | 可选值 | 说明 |
+| Key | Values | Description |
 | --- | --- | --- |
-| `todo` / `done` | 任意文字 | 列标题 |
-| `todoColor` / `doneColor` | 任意 CSS 颜色 | 列标题颜色 |
-| `todoSort` / `doneSort` / `sort` | `time-desc`（近到远）、`time-asc`（远到近）、`alpha-asc`（a-z）、`alpha-desc`（z-a） | 卡片排序 |
+| `todo` / `done` | any text | column title |
+| `todoColor` / `doneColor` | any CSS color | column title color |
+| `todoSort` / `doneSort` / `sort` | `time-desc` (newest first), `time-asc` (oldest first), `alpha-asc` (a-z), `alpha-desc` (z-a) | card sorting |
 
-## 设置
+## Settings
 
-在「设置 → Tasks Kanban View」中：
+In Settings → Tasks Kanban View:
 
-- **语言 / Language**：切换设置界面语言，默认中文。
-- **列名称**：自定义「未完成」与「已完成」两列标题。
-- **列颜色**：自定义两列标题颜色（留空使用主题色）。
-- **卡片排序**：时间近到远 / 远到近、字母 a-z / z-a。
+- **Language**: switch the settings UI language, default Chinese.
+- **Column name**: customize the two column titles.
+- **Column color**: customize the column title color (leave empty for the theme color).
+- **Card sorting**: time newest/oldest first, alphabetical a-z / z-a.
 
-## 安装
+## Installation
 
-1. 构建插件：`npm run build`
-2. 将 `main.js`、`manifest.json`、`styles.css` 复制到 `<库>/.obsidian/plugins/tasks-kanban-view/`
-3. 在 Obsidian → 设置 → 第三方插件 中启用「Tasks Kanban View」
+1. Build the plugin: `npm run build`
+2. Copy `main.js`, `manifest.json` and `styles.css` into `<your-vault>/.obsidian/plugins/tasks-kanban-view/`
+3. Enable **Tasks Kanban View** in Obsidian → Settings → Community plugins
 
-也可以设置环境变量 `OBSIDIAN_PLUGIN_DIR` 后运行 `npm run dev`，构建后自动复制产物。
+Alternatively, set `OBSIDIAN_PLUGIN_DIR` and run `npm run dev` to copy the bundle automatically after every build.
 
-## 开发
+## Development
 
 ```bash
 npm install
-npm run dev      # watch 模式
-npm run build    # 类型检查 + 生产构建
+npm run dev      # watch mode
+npm run build    # type-check + production bundle
 npm run typecheck
 ```
 
-## 发布
+## Releasing
 
 ```bash
 npm version patch
 ```
 
-将 `main.js`、`manifest.json`、`styles.css` 附加到 GitHub Release。
+Attach `main.js`, `manifest.json` and `styles.css` to the GitHub release.
