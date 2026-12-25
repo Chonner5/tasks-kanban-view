@@ -9,7 +9,7 @@
 node_modules
 
 # Don't include the compiled main.js file in the repo.
-main.js
+# main.js
 
 # Exclude local plugin data, env and hot reload files
 data.json
