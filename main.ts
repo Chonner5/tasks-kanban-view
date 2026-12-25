@@ -1,4 +1,4 @@
-﻿import { App, Plugin, PluginSettingTab, Setting, TFile } from "obsidian";
+﻿import { App, Plugin, PluginSettingTab, SettingDefinitionGroup, SettingDefinitionItem, TFile } from "obsidian";
 
 interface TaskItem {
 	file: TFile;
@@ -85,7 +85,8 @@ export default class TasksKanbanPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const data = (await this.loadData()) as Partial<TasksKanbanSettings> | null;
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
 	}
 
 	async saveSettings(): Promise<void> {
@@ -380,7 +381,6 @@ export default class TasksKanbanPlugin extends Plugin {
 				dragging = true;
 				card.addClass("is-dragging");
 				ghost = this.createGhost(card, touch.clientX, touch.clientY);
-				document.body.append(ghost);
 			}, LONG_PRESS_MS);
 		}, { passive: true });
 
@@ -438,7 +438,7 @@ export default class TasksKanbanPlugin extends Plugin {
 	}
 
 	private createGhost(card: HTMLElement, x: number, y: number): HTMLElement {
-		const ghost = document.createElement("div");
+		const ghost = document.body.createDiv();
 		ghost.addClass("tasks-kanban-ghost");
 		ghost.setText(card.querySelector("span")?.textContent ?? "");
 		ghost.style.left = `${x}px`;
@@ -449,7 +449,7 @@ export default class TasksKanbanPlugin extends Plugin {
 	private findDropColumn(x: number, y: number): HTMLElement | null {
 		const element = document.elementFromPoint(x, y);
 		if (!element) return null;
-		return element.closest(".tasks-kanban-column") as HTMLElement | null;
+		return element.closest<HTMLElement>(".tasks-kanban-column");
 	}
 
 	private highlightColumn(root: HTMLElement, target: HTMLElement | null): void {
@@ -473,93 +473,96 @@ class TasksKanbanSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-
+	getSettingDefinitions(): SettingDefinitionItem[] {
 		const lang = this.plugin.settings.language;
 		const t = (zh: string, en: string) => (lang === "en" ? en : zh);
 
-		containerEl.createEl("h2", { text: "Tasks Kanban View" });
+		const sortOptions: Record<string, string> = {
+			"time-desc": t("时间：近到远", "Time: newest first"),
+			"time-asc": t("时间：远到近", "Time: oldest first"),
+			"alpha-asc": t("字母：a-z", "Alphabetical: a-z"),
+			"alpha-desc": t("字母：z-a", "Alphabetical: z-a"),
+		};
 
-		new Setting(containerEl)
-			.setName(t("语言 / Language", "Language"))
-			.setDesc(t("选择设置界面的显示语言，默认中文", "Choose the settings UI language (default Chinese)"))
-			.addDropdown((dd) =>
-				dd
-					.addOption("zh", "中文")
-					.addOption("en", "English")
-					.setValue(lang)
-					.onChange(async (value) => {
-						this.plugin.settings.language = value as Language;
-						await this.plugin.saveSettings();
-						this.display();
-					})
-			);
-
-		containerEl.createEl("p", {
-			text: t(
-				"看板代码块示例：```kanban\nsort: time-desc\ndone: 完成\n```",
-				"Block example: ```kanban\nsort: time-desc\ndone: Done\n```"
-			),
-			cls: "setting-item-description",
+		const columnSection = (heading: string, prefix: "todo" | "done"): SettingDefinitionGroup => ({
+			type: "group",
+			heading,
+			items: [
+				{
+					name: t("列名称", "Column name"),
+					desc: t("自定义该列的标题文字", "Customize the column title"),
+					control: { type: "text", key: `${prefix}Name` },
+				},
+				{
+					name: t("列颜色", "Column color"),
+					desc: t("标题文字颜色，留空使用主题色", "Title text color; leave empty for theme color"),
+					control: { type: "color", key: `${prefix}Color` },
+				},
+				{
+					name: t("卡片排序", "Card sorting"),
+					control: { type: "dropdown", key: `${prefix}Sort`, options: sortOptions },
+				},
+			],
 		});
 
-		this.addColumnSection(containerEl, t("未完成-Todo", "Todo"), "todo", t);
-		this.addColumnSection(containerEl, t("已完成-Done", "Done"), "done", t);
+		return [
+			{
+				type: "group",
+				heading: "Tasks Kanban View",
+				items: [
+					{
+						name: t("语言 / Language", "Language"),
+						desc: t("选择设置界面的显示语言，默认中文", "Choose the settings UI language (default Chinese)"),
+						control: { type: "dropdown", key: "language", options: { zh: "中文", en: "English" } },
+					},
+					{
+						name: "",
+						render: (setting) => {
+							setting.nameEl.remove();
+							setting.controlEl.remove();
+							setting.descEl.setText(
+								t(
+									"看板代码块示例：```kanban\nsort: time-desc\ndone: 完成\n```",
+									"Code block example: ```kanban\nsort: time-desc\ndone: Done\n```"
+								)
+							);
+						},
+					},
+				],
+			},
+			columnSection(t("未完成-Todo", "Todo"), "todo"),
+			columnSection(t("已完成-Done", "Done"), "done"),
+		];
 	}
 
-	private addColumnSection(
-		containerEl: HTMLElement,
-		label: string,
-		key: "todo" | "done",
-		t: (zh: string, en: string) => string
-	): void {
+	setControlValue(key: string, value: unknown): void {
 		const s = this.plugin.settings;
-
-		containerEl.createEl("h3", { text: `${label}` });
-
-		new Setting(containerEl)
-			.setName(t("列名称", "Column name"))
-			.setDesc(t("自定义该列的标题文字", "Customize the column title"))
-			.addText((text) =>
-				text
-					.setValue(key === "todo" ? s.todoName : s.doneName)
-					.onChange(async (value) => {
-						if (key === "todo") s.todoName = value;
-						else s.doneName = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName(t("列颜色", "Column color"))
-			.setDesc(t("标题文字颜色，留空使用主题色", "Title text color; leave empty for theme color"))
-			.addColorPicker((picker) =>
-				picker
-					.setValue(key === "todo" ? s.todoColor : s.doneColor)
-					.onChange(async (value) => {
-						if (key === "todo") s.todoColor = value;
-						else s.doneColor = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName(t("卡片排序", "Card sorting"))
-			.addDropdown((dd) =>
-				dd
-					.addOption("time-desc", t("时间：近到远", "Time: newest first"))
-					.addOption("time-asc", t("时间：远到近", "Time: oldest first"))
-					.addOption("alpha-asc", t("字母：a-z", "Alphabetical: a-z"))
-					.addOption("alpha-desc", t("字母：z-a", "Alphabetical: z-a"))
-					.setValue(key === "todo" ? s.todoSort : s.doneSort)
-					.onChange(async (value) => {
-						const sort = value as SortMode;
-						if (key === "todo") s.todoSort = sort;
-						else s.doneSort = sort;
-						await this.plugin.saveSettings();
-					})
-			);
+		switch (key) {
+			case "language":
+				s.language = value as Language;
+				break;
+			case "todoName":
+				s.todoName = value as string;
+				break;
+			case "doneName":
+				s.doneName = value as string;
+				break;
+			case "todoColor":
+				s.todoColor = value as string;
+				break;
+			case "doneColor":
+				s.doneColor = value as string;
+				break;
+			case "todoSort":
+				s.todoSort = value as SortMode;
+				break;
+			case "doneSort":
+				s.doneSort = value as SortMode;
+				break;
+		}
+		void this.plugin.saveSettings();
+		if (key === "language") {
+			this.update();
+		}
 	}
 }

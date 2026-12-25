@@ -2,7 +2,7 @@
   "id": "tasks-kanban-view",
   "name": "Tasks Kanban View",
   "version": "0.1.0",
-  "minAppVersion": "1.5.0",
+  "minAppVersion": "1.13.0",
   "description": "Display all vault tasks (done and open) as a two-column Kanban board via a kanban code block.",
   "author": "Chonner5",
   "authorUrl": "https://github.com/Chonner5",
