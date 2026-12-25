@@ -145,9 +145,6 @@ export default class TasksKanbanPlugin extends Plugin {
 			});
 		});
 
-		const meta = card.createDiv({ cls: "tasks-kanban-meta" });
-		meta.setText(`#${task.line + 1}`);
-
 		this.attachDragSource(card, root, task, colEl);
 	}
 
