@@ -8,26 +8,24 @@ interface TaskItem {
 }
 
 type SortMode = "time-desc" | "time-asc" | "alpha-asc" | "alpha-desc";
-type AlignMode = "left" | "center" | "right";
+type Language = "zh" | "en";
 
 interface TasksKanbanSettings {
+	language: Language;
 	todoName: string;
 	doneName: string;
 	todoColor: string;
 	doneColor: string;
-	todoAlign: AlignMode;
-	doneAlign: AlignMode;
 	todoSort: SortMode;
 	doneSort: SortMode;
 }
 
 const DEFAULT_SETTINGS: TasksKanbanSettings = {
+	language: "zh",
 	todoName: "未完成-Todo",
 	doneName: "已完成-Done",
 	todoColor: "",
 	doneColor: "",
-	todoAlign: "left",
-	doneAlign: "left",
 	todoSort: "alpha-asc",
 	doneSort: "alpha-asc",
 };
@@ -35,7 +33,6 @@ const DEFAULT_SETTINGS: TasksKanbanSettings = {
 interface ColumnConfig {
 	name: string;
 	color: string;
-	align: AlignMode;
 	sort: SortMode;
 }
 
@@ -59,12 +56,6 @@ const SORT_ALIASES: Record<string, SortMode> = {
 	za: "alpha-desc",
 	newest: "time-desc",
 	oldest: "time-asc",
-};
-
-const ALIGN_VALUES: Record<string, AlignMode> = {
-	left: "left",
-	center: "center",
-	right: "right",
 };
 
 export default class TasksKanbanPlugin extends Plugin {
@@ -170,24 +161,6 @@ export default class TasksKanbanPlugin extends Plugin {
 				case "donecolour":
 					cfg.doneColor = value;
 					break;
-				case "todoalign": {
-					const a = ALIGN_VALUES[value.toLowerCase()];
-					if (a) cfg.todoAlign = a;
-					break;
-				}
-				case "donealign": {
-					const a = ALIGN_VALUES[value.toLowerCase()];
-					if (a) cfg.doneAlign = a;
-					break;
-				}
-				case "align": {
-					const a = ALIGN_VALUES[value.toLowerCase()];
-					if (a) {
-						cfg.todoAlign = a;
-						cfg.doneAlign = a;
-					}
-					break;
-				}
 				case "todosort": {
 					const s = SORT_ALIASES[value.toLowerCase()];
 					if (s) cfg.todoSort = s;
@@ -226,13 +199,11 @@ export default class TasksKanbanPlugin extends Plugin {
 		this.renderColumn(board, el, {
 			name: cfg.todoName,
 			color: cfg.todoColor,
-			align: cfg.todoAlign,
 			sort: cfg.todoSort,
 		}, todo, false);
 		this.renderColumn(board, el, {
 			name: cfg.doneName,
 			color: cfg.doneColor,
-			align: cfg.doneAlign,
 			sort: cfg.doneSort,
 		}, done, true);
 	}
@@ -248,8 +219,6 @@ export default class TasksKanbanPlugin extends Plugin {
 		colEl.dataset.column = isDoneColumn ? "done" : "todo";
 
 		const header = colEl.createDiv({ cls: "tasks-kanban-column-header" });
-		header.style.justifyContent =
-			config.align === "center" ? "center" : config.align === "right" ? "flex-end" : "flex-start";
 		const titleEl = header.createSpan({ text: config.name });
 		if (config.color) titleEl.style.color = config.color;
 		header.createSpan({ cls: "tasks-kanban-count", text: String(tasks.length) });
@@ -508,24 +477,51 @@ class TasksKanbanSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 
+		const lang = this.plugin.settings.language;
+		const t = (zh: string, en: string) => (lang === "en" ? en : zh);
+
 		containerEl.createEl("h2", { text: "Tasks Kanban View" });
+
+		new Setting(containerEl)
+			.setName(t("语言 / Language", "Language"))
+			.setDesc(t("选择设置界面的显示语言，默认中文", "Choose the settings UI language (default Chinese)"))
+			.addDropdown((dd) =>
+				dd
+					.addOption("zh", "中文")
+					.addOption("en", "English")
+					.setValue(lang)
+					.onChange(async (value) => {
+						this.plugin.settings.language = value as Language;
+						await this.plugin.saveSettings();
+						this.display();
+					})
+			);
+
 		containerEl.createEl("p", {
-			text: "看板代码块示例：```kanban\nsort: time-desc\ndone: 完成\n```",
+			text: t(
+				"看板代码块示例：```kanban\nsort: time-desc\ndone: 完成\n```",
+				"Block example: ```kanban\nsort: time-desc\ndone: Done\n```"
+			),
 			cls: "setting-item-description",
 		});
 
-		this.addColumnSection(containerEl, "未完成-Todo", "todo");
-		this.addColumnSection(containerEl, "已完成-Done", "done");
+		this.addColumnSection(containerEl, t("未完成-Todo", "Todo"), "todo", t);
+		this.addColumnSection(containerEl, t("已完成-Done", "Done"), "done", t);
 	}
 
-	private addColumnSection(containerEl: HTMLElement, label: string, key: "todo" | "done"): void {
+	private addColumnSection(
+		containerEl: HTMLElement,
+		label: string,
+		key: "todo" | "done",
+		t: (zh: string, en: string) => string
+	): void {
 		const s = this.plugin.settings;
 
-		containerEl.createEl("h3", { text: `${label} 列` });
+		containerEl.createEl("h3", { text: `${label}` });
 
 		new Setting(containerEl)
-			.setName("列名称")
-			.setDesc("自定义该列的标题文字")
+			.setName(t("列名称", "Column name"))
+			.setDesc(t("自定义该列的标题文字", "Customize the column title"))
 			.addText((text) =>
 				text
 					.setValue(key === "todo" ? s.todoName : s.doneName)
@@ -537,8 +533,8 @@ class TasksKanbanSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("列颜色")
-			.setDesc("标题文字颜色，留空使用主题色")
+			.setName(t("列颜色", "Column color"))
+			.setDesc(t("标题文字颜色，留空使用主题色", "Title text color; leave empty for theme color"))
 			.addColorPicker((picker) =>
 				picker
 					.setValue(key === "todo" ? s.todoColor : s.doneColor)
@@ -550,29 +546,13 @@ class TasksKanbanSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("对齐方式")
+			.setName(t("卡片排序", "Card sorting"))
 			.addDropdown((dd) =>
 				dd
-					.addOption("left", "左对齐")
-					.addOption("center", "居中对齐")
-					.addOption("right", "右对齐")
-					.setValue(key === "todo" ? s.todoAlign : s.doneAlign)
-					.onChange(async (value) => {
-						const align = value as AlignMode;
-						if (key === "todo") s.todoAlign = align;
-						else s.doneAlign = align;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName("卡片排序")
-			.addDropdown((dd) =>
-				dd
-					.addOption("time-desc", "时间：近到远")
-					.addOption("time-asc", "时间：远到近")
-					.addOption("alpha-asc", "字母：a-z")
-					.addOption("alpha-desc", "字母：z-a")
+					.addOption("time-desc", t("时间：近到远", "Time: newest first"))
+					.addOption("time-asc", t("时间：远到近", "Time: oldest first"))
+					.addOption("alpha-asc", t("字母：a-z", "Alphabetical: a-z"))
+					.addOption("alpha-desc", t("字母：z-a", "Alphabetical: z-a"))
 					.setValue(key === "todo" ? s.todoSort : s.doneSort)
 					.onChange(async (value) => {
 						const sort = value as SortMode;
