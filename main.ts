@@ -22,6 +22,16 @@ export default class TasksKanbanPlugin extends Plugin {
 			el.addClass("tasks-kanban-view");
 			void this.renderKanban(el);
 		});
+
+		this.addCommand({
+			id: "add-kanban-view",
+			name: "添加看板视图 (Add kanban view)",
+			editorCallback: (editor) => {
+				const cursor = editor.getCursor();
+				editor.replaceRange("```kanban\n\n```\n", cursor);
+				editor.setCursor({ line: cursor.line + 1, ch: 0 });
+			},
+		});
 	}
 
 	/** Collect every task (completed and uncompleted) from all markdown files. */
