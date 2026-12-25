@@ -1,0 +1,10 @@
+{
+  "id": "tasks-kanban-view",
+  "name": "Tasks Kanban View",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Display Obsidian tasks as a Kanban board grouped by task status.",
+  "author": "",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}

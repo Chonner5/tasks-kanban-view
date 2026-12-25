@@ -1,0 +1,71 @@
+.tasks-kanban-view {
+	height: 100%;
+	overflow: auto;
+	padding: 12px;
+}
+
+.tasks-kanban-board {
+	display: flex;
+	gap: 16px;
+	align-items: flex-start;
+	min-height: 100%;
+}
+
+.tasks-kanban-column {
+	flex: 1 1 220px;
+	min-width: 220px;
+	max-width: 320px;
+	background: var(--background-secondary);
+	border-radius: 8px;
+	padding: 8px;
+}
+
+.tasks-kanban-column-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	font-weight: 600;
+	padding: 4px 6px 8px;
+}
+
+.tasks-kanban-count {
+	background: var(--background-modifier-border);
+	border-radius: 999px;
+	padding: 0 8px;
+	font-size: 0.8em;
+}
+
+.tasks-kanban-column-body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.tasks-kanban-card {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	background: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 6px;
+	padding: 8px;
+	cursor: default;
+}
+
+.tasks-kanban-card span {
+	flex: 1;
+	cursor: pointer;
+}
+
+.tasks-kanban-meta {
+	flex-basis: 100%;
+	font-size: 0.75em;
+	color: var(--text-muted);
+}
+
+.tasks-kanban-empty {
+	color: var(--text-faint);
+	font-size: 0.85em;
+	padding: 8px 6px;
+}
