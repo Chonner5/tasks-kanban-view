@@ -1,0 +1,7 @@
+{
+  "id": "tasks-kanban-view",
+  "name": "Tasks Kanban View",
+  "author": "Chonner5",
+  "description": "Display all vault tasks (done and open) as a two-column Kanban board via a kanban code block.",
+  "repo": "Chonner5/tasks-kanban-view"
+}
