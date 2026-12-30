@@ -8,6 +8,17 @@
 	align-items: flex-start;
 }
 
+/* 移动端：两列改为上下堆叠的两个横向看板 */
+.is-mobile .tasks-kanban-board {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+.is-mobile .tasks-kanban-column {
+	flex: none;
+	width: 100%;
+}
+
 .tasks-kanban-column {
 	flex: 1 1 0;
 	min-width: 0;
